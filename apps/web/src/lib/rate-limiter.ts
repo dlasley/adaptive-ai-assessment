@@ -77,7 +77,7 @@ export function checkRateLimit(key: string, config: RateLimitConfig): Promise<Ra
   return checkRateLimitWithStore(getStore(), key, config);
 }
 
-/** Exposes the resolved store for callers that need raw counters beyond checkRateLimit's sliding-window check (e.g. verify-code's per-code lockout and circuit breaker). */
+/** Exposes the resolved store for callers that need raw counters beyond checkRateLimit's fixed-window check (e.g. verify-code's per-code lockout and circuit breaker). */
 export function getRateLimitStore(): RateLimitStore | null {
   return getStore();
 }
