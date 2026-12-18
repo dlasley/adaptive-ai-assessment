@@ -43,6 +43,12 @@ export const quizResultsSchema = z
   .refine((data) => Object.keys(data.userAnswers).length <= MAX_QUESTIONS, {
     message: `userAnswers must not have more than ${MAX_QUESTIONS} entries`,
     path: ['userAnswers'],
+  })
+  // Both maps are keyed by question id, one entry per question in the quiz, and a quiz holds at
+  // most MAX_QUESTIONS questions (the generate-questions limit).
+  .refine((data) => Object.keys(data.evaluationResults ?? {}).length <= MAX_QUESTIONS, {
+    message: `evaluationResults must not have more than ${MAX_QUESTIONS} entries`,
+    path: ['evaluationResults'],
   });
 
 export const leitnerUpdateSchema = z.object({

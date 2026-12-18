@@ -50,6 +50,7 @@ import { GET as dashboardGet } from '@/app/api/student/dashboard/route';
 import { POST as quizResultsPost } from '@/app/api/student/quiz-results/route';
 import { POST as leitnerPost } from '@/app/api/student/leitner/route';
 import { POST as logoutPost } from '@/app/api/student/logout/route';
+import { MAX_QUESTIONS } from '@/lib/api-schemas';
 
 const PROD_URL = 'french-1.vercel.app';
 const JSON_HEADERS = {
@@ -279,6 +280,33 @@ describe('POST /api/student/quiz-results body validation', () => {
     );
     expect(res.status).toBe(400);
     expect(insertMock).not.toHaveBeenCalled();
+  });
+
+  describe('evaluationResults size', () => {
+    const evaluationsOfSize = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`question-${i}`, { isCorrect: true }]));
+
+    it('rejects more entries than a quiz can hold', async () => {
+      const res = await quizResultsPost(
+        jsonRequest('https://example.com/api/student/quiz-results', {
+          ...validQuizResultsBody,
+          evaluationResults: evaluationsOfSize(MAX_QUESTIONS + 1),
+        })
+      );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: 'Invalid request body' });
+      expect(insertMock).not.toHaveBeenCalled();
+    });
+
+    it('accepts exactly as many entries as a quiz can hold', async () => {
+      const res = await quizResultsPost(
+        jsonRequest('https://example.com/api/student/quiz-results', {
+          ...validQuizResultsBody,
+          evaluationResults: evaluationsOfSize(MAX_QUESTIONS),
+        })
+      );
+      expect(res.status).toBe(200);
+    });
   });
 
   it('rejects a wrong-typed field', async () => {
