@@ -4,11 +4,25 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The app runs on Node 24 (.nvmrc, engines, CI, Vercel); the types follow the runtime's major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Majors blocked upstream as of 2026-12: typescript-eslint does not support TypeScript 7, and
+      # eslint-plugin-unicorn 77 needs ESLint 10. Remove an entry once its blocker clears.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      - dependency-name: eslint-plugin-unicorn
+        update-types: ["version-update:semver-major"]
     groups:
       minor-and-patch:
         update-types:
           - minor
           - patch
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
