@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest, NextResponse } from 'next/server';
 
 const { fromMock, resetSupabaseMock, singleMock, upsertMock, insertMock, maybeSingleMock } = vi.hoisted(() => {
@@ -99,6 +99,70 @@ describe('GET /api/student/dashboard rate limit', () => {
     }
 
     expect(last).toBe(429);
+  });
+});
+
+const LEITNER_BODY = { questionId: '11111111-1111-4111-8111-111111111111', isCorrect: true };
+
+describe('POST /api/student/quiz-results rate limit', () => {
+  const call = () =>
+    quizResultsPost(jsonRequest('https://example.com/api/student/quiz-results', validQuizResultsBody));
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('allows 10 requests a minute per session, then answers 429 with Retry-After, and another session is unaffected', async () => {
+    requireStudentSessionMock.mockResolvedValue({ studyCodeId: 'quiz-minute-session' });
+
+    for (let i = 0; i < 10; i++) expect((await call()).status).toBe(200);
+    const limited = await call();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).toBeTruthy();
+    expect(await limited.json()).toEqual({ error: 'Too many requests. Please try again later.' });
+
+    requireStudentSessionMock.mockResolvedValue({ studyCodeId: 'quiz-other-session' });
+    expect((await call()).status).toBe(200);
+  });
+
+  it('allows 100 requests a day per session', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    requireStudentSessionMock.mockResolvedValue({ studyCodeId: 'quiz-day-session' });
+
+    for (let i = 0; i < 100; i++) {
+      expect((await call()).status).toBe(200);
+      if (i % 10 === 9) vi.setSystemTime(Date.now() + 61_000);
+    }
+    expect((await call()).status).toBe(429);
+  });
+
+  it('does not count a request that fails authentication', async () => {
+    requireStudentSessionMock.mockResolvedValue(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
+
+    for (let i = 0; i < 20; i++) expect((await call()).status).toBe(401);
+  });
+});
+
+describe('POST /api/student/leitner rate limit', () => {
+  const call = () => leitnerPost(jsonRequest('https://example.com/api/student/leitner', LEITNER_BODY));
+
+  it('allows 60 requests a minute per session, then answers 429 with Retry-After, and another session is unaffected', async () => {
+    requireStudentSessionMock.mockResolvedValue({ studyCodeId: 'leitner-minute-session' });
+
+    for (let i = 0; i < 60; i++) expect((await call()).status).toBe(200);
+    const limited = await call();
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('Retry-After')).toBeTruthy();
+    expect(await limited.json()).toEqual({ error: 'Too many requests. Please try again later.' });
+
+    requireStudentSessionMock.mockResolvedValue({ studyCodeId: 'leitner-other-session' });
+    expect((await call()).status).toBe(200);
+  });
+
+  it('does not count a request that fails authentication', async () => {
+    requireStudentSessionMock.mockResolvedValue(NextResponse.json({ error: 'Unauthorized' }, { status: 401 }));
+
+    for (let i = 0; i < 70; i++) expect((await call()).status).toBe(401);
   });
 });
 

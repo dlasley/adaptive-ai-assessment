@@ -3,12 +3,19 @@ import { supabaseAdmin } from '@/lib/supabase-admin';
 import { loadQuestionsByIds } from '@/lib/question-loader';
 import { requireStudentSession } from '@/lib/student-api-guard';
 import { verifyCsrfProtection } from '@/lib/csrf';
+import { checkRateLimit } from '@/lib/rate-limiter';
+import { tooManyRequestsResponse } from '@/lib/rate-limit-response';
 import { quizResultsSchema } from '@/lib/api-schemas';
 import { isGradedBy } from '@adaptive/shared/enums';
 import { createLogger } from '@/lib/logger';
 import { supabaseErrorFields } from '@/lib/supabase-error';
 
 const logger = createLogger('student/quiz-results');
+
+// One request per finished quiz. A quiz takes minutes, so these limits sit far above real use; each
+// accepted request writes up to MAX_QUESTIONS result rows.
+const QUIZ_RESULTS_PER_MINUTE = { windowMs: 60_000, maxRequests: 10 };
+const QUIZ_RESULTS_PER_DAY = { windowMs: 24 * 60 * 60 * 1000, maxRequests: 100 };
 
 async function countRows(
   table: 'question_results' | 'quiz_history',
@@ -64,6 +71,14 @@ export async function POST(request: NextRequest) {
 
   const session = await requireStudentSession(request);
   if (session instanceof NextResponse) return session;
+
+  for (const [key, limit] of [
+    [`quiz-results:${session.studyCodeId}`, QUIZ_RESULTS_PER_MINUTE],
+    [`quiz-results-day:${session.studyCodeId}`, QUIZ_RESULTS_PER_DAY],
+  ] as const) {
+    const rl = await checkRateLimit(key, limit);
+    if (!rl.allowed) return tooManyRequestsResponse('Too many requests. Please try again later.', rl.resetAt);
+  }
 
   let rawBody: unknown;
   try {

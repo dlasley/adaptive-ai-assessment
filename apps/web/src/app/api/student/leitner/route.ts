@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase-admin';
 import { requireStudentSession } from '@/lib/student-api-guard';
 import { verifyCsrfProtection } from '@/lib/csrf';
+import { checkRateLimit } from '@/lib/rate-limiter';
+import { tooManyRequestsResponse } from '@/lib/rate-limit-response';
 import { leitnerUpdateSchema } from '@/lib/api-schemas';
 import { calculateNewBox } from '@/lib/leitner';
 import { createLogger } from '@/lib/logger';
@@ -9,12 +11,18 @@ import { supabaseErrorFields } from '@/lib/supabase-error';
 
 const logger = createLogger('student/leitner');
 
+// One request per answered question, and answering takes a student at least a few seconds.
+const LEITNER_PER_MINUTE = { windowMs: 60_000, maxRequests: 60 };
+
 export async function POST(request: NextRequest) {
   const csrfError = verifyCsrfProtection(request);
   if (csrfError) return csrfError;
 
   const session = await requireStudentSession(request);
   if (session instanceof NextResponse) return session;
+
+  const rl = await checkRateLimit(`student-leitner:${session.studyCodeId}`, LEITNER_PER_MINUTE);
+  if (!rl.allowed) return tooManyRequestsResponse('Too many requests. Please try again later.', rl.resetAt);
 
   let rawBody: unknown;
   try {

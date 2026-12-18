@@ -100,10 +100,12 @@ const BASE = {
   scorePercentage: 100,
 };
 
+let sessionCounter = 0;
+
 beforeEach(() => {
   process.env.VERCEL_PROJECT_PRODUCTION_URL = PROD_URL;
   delete process.env.VERCEL_URL;
-  requireStudentSessionMock.mockResolvedValue({ studyCodeId: 'session-study-id' });
+  requireStudentSessionMock.mockResolvedValue({ studyCodeId: `session-study-id-${++sessionCounter}` });
   singleMock.mockClear();
   insertQuestionResultsMock.mockClear();
   insertQuestionResultsMock.mockResolvedValue({ error: null });
@@ -323,7 +325,7 @@ describe('POST /api/student/quiz-results study code totals', () => {
       total_questions: 1500,
       correct_answers: 1200,
     });
-    expect(updateEq).toHaveBeenCalledWith('id', 'session-study-id');
+    expect(updateEq).toHaveBeenCalledWith('id', `session-study-id-${sessionCounter}`);
   });
 
   it('logs a failed totals update and still returns the quiz history id', async () => {
